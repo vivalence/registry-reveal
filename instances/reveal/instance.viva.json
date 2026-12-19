@@ -1,0 +1,14 @@
+{
+  "manifest": { "type": "instance", "slug": "reveal", "version": "0.1.0" },
+  "daemons": [
+    {
+      "manifest": { "type": "daemon", "slug": "reveal", "version": "0.1.0" },
+      "modes": [
+        {
+          "module": "@reveal/editor/deck",
+          "statics": { "roots": ["~/decks"] }
+        }
+      ]
+    }
+  ]
+}
