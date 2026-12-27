@@ -7,7 +7,7 @@ const { describe, it, expect, beforeAll, afterAll } = specimen;
 
 const MODE = "/daemon/hello/mode/editor/deck";
 const ENTRY = new URL("../modes/editor/deck/deck.viva.js", import.meta.url).pathname;
-const ROUTES = ["/deck/root", "/deck/list", "/deck/pull", "/deck/create", "/deck/read", "/deck/type", "/deck/show", "/repl"];
+const ROUTES = ["/deck/root", "/deck/list", "/deck/pull", "/deck/create", "/deck/read", "/deck/type", "/deck/show", "/repl/save"];
 
 describe("the deck mode on a booted runtime — a recipe's entry, the real lifecycle", { sanitizeOps: false, sanitizeResources: false }, () => {
   let world;
@@ -75,7 +75,7 @@ describe("the deck mode on a booted runtime — a recipe's entry, the real lifec
     expect([read.body.path, read.body.mime, read.body.text]).toEqual(["talks/q3.md", mime.markdown, "# Untitled\n\n---\n\n## A slide\n"]);
     await call("/deck/type", { buffer, draft: "# Q3\n\n---\n\n## Revenue\n", caret: { anchor: 4, head: 4 } });
     expect(held().draft).toBe("# Q3\n\n---\n\n## Revenue\n");
-    const saved = await call("/repl", { nature: "/save", body: [], flags: { buffer } });
+    const saved = await call(`/repl/save?buffer=${buffer}`, {});
     expect([saved.status, saved.body.refused]).toEqual([200, null]);
     expect(await Deno.readTextFile(join(seat, "talks/q3.md"))).toBe("# Q3\n\n---\n\n## Revenue\n");
     expect(held().draft).toBe(null);
@@ -89,9 +89,9 @@ describe("the deck mode on a booted runtime — a recipe's entry, the real lifec
   });
 
   it("the phase is kept through the mode's repl; an unknown one is an error by name", async () => {
-    const phased = await call("/repl", { nature: "/phase", body: [], flags: { buffer, to: "present" } });
+    const phased = await call(`/repl/phase?buffer=${buffer}&to=present`, {});
     expect(phased.body.buffer.data.phase).toBe("present");
-    const refused = await call("/repl", { nature: "/phase", body: [], flags: { buffer, to: "nonsense" } });
+    const refused = await call(`/repl/phase?buffer=${buffer}&to=nonsense`, {});
     expect(JSON.stringify(refused.body).includes("no phase nonsense")).toBe(true);
   });
 

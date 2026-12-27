@@ -2,7 +2,7 @@ import { parseHTML } from "linkedom";
 import { atom } from "nanostores";
 import { join } from "jsr:@std/path@1.1.4";
 import paladin from "@vivalence/paladin";
-import { mime, specimen } from "@vivalence/typology";
+import { mime, shape, specimen } from "@vivalence/typology";
 import { until, world } from "./rig.js";
 
 const { describe, it, expect, beforeAll, afterAll } = specimen;
@@ -181,7 +181,7 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
       $files,
       mode: {
         call: { deck: Object.fromEntries(routes.map((route) => [route, (input) => held.route(`/deck/${route}`, input)])) },
-        connection: { call: (path, signal) => held.route(path, signal) },
+        repl: shape.repl.wire(await held.route("/metadata/repl"), shape.repl.leaf((signal, input) => held.route(signal.rebase("/repl"), input))),
       },
     };
     const terminal = { legend: { chord: null }, client: { runtime: { entities: { buffer: { merge: () => sync() } } } } };
@@ -195,8 +195,8 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
     return { handle, root, sync, terminal, text, on, element: () => root.querySelector(".deck") };
   };
 
-  it("the bundle carries reveal, its markdown plugin, its fourteen themes and vim in one module", () => {
-    expect(size > 3000000 && size < 4500000).toBe(true);
+  it("the bundle carries reveal, its markdown and highlight plugins, its fourteen themes and vim in one module", () => {
+    expect(size > 4000000 && size < 5500000).toBe(true);
   });
 
   it("an empty desk lists every folder's decks in its rail; the filter narrows the tree and Enter pulls the deck", async () => {
@@ -253,7 +253,7 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
   it("an outline click turns the frame, the strip and the buffer to that slide", async () => {
     posted.length = 0;
     click(face.root.querySelectorAll(".outline .item")[2]);
-    expect(posted.find((message) => message.method === "slide").args).toEqual([1, 1]);
+    expect(posted.find((message) => message.deck === "show").slide).toEqual({ h: 1, v: 1 });
     expect(face.text(".outline .item[aria-current=true]")).toEqual(["2.2Detail"]);
     expect(face.text(".strip .cm-line")).toEqual(["### Detail"]);
     await until(async () => (await held.buffer()).data.slide.v === 1, "the slide kept on the buffer");
@@ -266,7 +266,7 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
     expect(face.root.querySelector(".dot[aria-current=true]").getAttribute("title")).toBe("2.2 Detail");
     posted.length = 0;
     click(face.root.querySelector(".dots .column .dot"));
-    expect(posted.find((message) => message.method === "slide").args).toEqual([0, 0]);
+    expect(posted.find((message) => message.deck === "show").slide).toEqual({ h: 0, v: 0 });
     expect(face.text(".outline .item[aria-current=true]")).toEqual(["1.1Q3"]);
     await until(async () => (await held.buffer()).data.slide.h === 0, "the slide kept on the buffer");
   });
@@ -276,7 +276,7 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
     framed("reveal", "slidechanged", { indexh: 2, indexv: 0 });
     expect(face.text(".outline .item[aria-current=true]")).toEqual(["3.1Costs"]);
     expect(face.text(".strip .cm-line")).toEqual(["## Costs"]);
-    expect(posted.filter((message) => message.method === "slide")).toEqual([]);
+    expect(posted.filter((message) => message.deck === "show")).toEqual([]);
     framed("deck", "noted", { notes: "say it twice", total: 4, past: 3 });
     await until(async () => (await held.buffer()).data.slide.h === 2, "the slide kept on the buffer");
   });
@@ -287,7 +287,7 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
     await face.sync();
     await until(() => face.text(".source .cm-line").some((line) => line.includes("Up 12%.")), "the tool's text in the sheet");
     await until(() => face.text(".outline .item[aria-current=true]").join() === "2.1Revenue", "his view on the tool's slide");
-    expect(posted.find((message) => message.method === "slide").args).toEqual([1, 0]);
+    expect(posted.find((message) => message.deck === "show").slide).toEqual({ h: 1, v: 0 });
     await until(() => posted.some((message) => message.deck === "render" && message.slides.includes("Up 12%.")), "the frame redrawn");
   });
 
@@ -304,6 +304,132 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
     await held.key(`/revert --buffer=${(await held.buffer()).id}`);
     await face.sync();
     await until(() => face.text(".outline .item").join() === "1.1Q3,2.1Revenue,2.2Detail,3.1Costs", "the disk back in the sheet");
+  });
+
+  it("the outline's button for hidden slides keeps its state on the desk and marks the outline", async () => {
+    const chip = () => face.root.querySelector(".outline [aria-label='show hidden slides']");
+    const marked = () => [chip().getAttribute("aria-pressed"), face.root.querySelector(".outline .items").classList.contains("unhidden")];
+    expect(marked()).toEqual(["false", false]);
+    click(chip());
+    await until(async () => (await held.buffer()).data.desk.hidden === true, "the hidden slides kept on the buffer");
+    expect(marked()).toEqual(["true", true]);
+    click(chip());
+    await until(async () => (await held.buffer()).data.desk.hidden === false, "the hidden slides off again");
+    expect(marked()).toEqual(["false", false]);
+  });
+
+  it("the outline as grid lays a lane a column; a tile dropped on an edge makes a column there, in the middle joins that column", async () => {
+    click(face.root.querySelector(".outline [aria-label='outline as grid']"));
+    await until(() => face.root.querySelectorAll(".outline .thumb").length === 4, "the outline as tiles");
+    const lanes = () =>
+      [...face.root.querySelectorAll(".outline .lane")].map((lane) => [...lane.querySelectorAll(".card .heading")].map((node) => node.textContent));
+    const tile = (heading) =>
+      [...face.root.querySelectorAll(".outline .thumb")].find((node) => node.querySelector(".card .heading").textContent === heading);
+    expect(lanes()).toEqual([["Q3"], ["Revenue", "Detail"], ["Costs"]]);
+    await until(() => face.root.querySelectorAll(".outline .thumb .card").length === 4, "the sketches before the frame draws");
+    framed("deck", "shots", { slides: [["data:image/webp;base64,UQ=="], [null, "data:image/webp;base64,Ug=="]] });
+    await until(() => face.root.querySelectorAll(".outline .thumb img.still").length === 2, "the photographed slides as images");
+    expect([...face.root.querySelectorAll(".outline .thumb img.still")].map((node) => node.getAttribute("src")))
+      .toEqual(["data:image/webp;base64,UQ==", "data:image/webp;base64,Ug=="]);
+    expect(face.text(".outline .thumb .card .heading")).toEqual(["Revenue", "Costs"]);
+    framed("deck", "shot", { h: 1, v: 0, src: "data:image/webp;base64,Uw==" });
+    await until(() => face.root.querySelectorAll(".outline .thumb img.still").length === 3, "one more photograph");
+    expect(face.text(".outline .thumb .card .heading")).toEqual(["Costs"]);
+    framed("deck", "shots", { slides: [] });
+    await until(() => face.root.querySelectorAll(".outline .thumb .card").length === 4, "the sketches back");
+    for (const node of face.root.querySelectorAll(".outline .thumb")) {
+      node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 60 });
+    }
+    dragged(tile("Costs"), "dragstart");
+    dragged(tile("Q3"), "dragover", { clientX: 90, clientY: 30 });
+    expect([tile("Q3").getAttribute("data-lands"), tile("Q3").getAttribute("data-sub")]).toEqual(["after", "false"]);
+    dragged(face.root.querySelector(".outline .items"), "drop");
+    expect(lanes()).toEqual([["Q3"], ["Costs"], ["Revenue", "Detail"]]);
+    for (const node of face.root.querySelectorAll(".outline .thumb")) {
+      node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 60 });
+    }
+    dragged(tile("Costs"), "dragstart");
+    dragged(tile("Revenue"), "dragover", { clientX: 50, clientY: 45 });
+    expect([tile("Revenue").getAttribute("data-lands"), tile("Revenue").getAttribute("data-sub")]).toEqual(["after", "true"]);
+    dragged(face.root.querySelector(".outline .items"), "drop");
+    expect(lanes()).toEqual([["Q3"], ["Revenue", "Costs", "Detail"]]);
+    await until(async () => (await held.buffer()).data.draft !== null, "the regrouped deck as his draft");
+    expect((await held.buffer()).data.draft).toBe("# Q3\n\n---\n\n## Revenue\n\nUp 12%.\n\n--\n\n## Costs\n\n--\n\n### Detail\n");
+    await held.key(`/revert --buffer=${(await held.buffer()).id}`);
+    click(face.root.querySelector(".outline [aria-label='outline as grid']"));
+    await face.sync();
+    await until(() => face.text(".outline .item").join() === "1.1Q3,2.1Revenue,2.2Detail,3.1Costs", "the disk back in the list");
+  });
+
+  it("the grid zooms and keeps it; ⌘ and shift pick; the picks drag as one; ⌥ copies; ⌥ arrows nudge; Backspace deletes", async () => {
+    click(face.root.querySelector(".outline [aria-label='outline as grid']"));
+    await until(() => face.root.querySelectorAll(".outline .thumb").length === 4, "the grid");
+    const items = () => face.root.querySelector(".outline .items");
+    const lanes = () =>
+      [...face.root.querySelectorAll(".outline .lane")].map((lane) => [...lane.querySelectorAll(".card .heading")].map((node) => node.textContent));
+    const tile = (heading) =>
+      [...face.root.querySelectorAll(".outline .thumb")].find((node) => node.querySelector(".card .heading").textContent === heading);
+    const stubbed = () => {
+      for (const node of face.root.querySelectorAll(".outline .thumb")) {
+        node.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 60 });
+      }
+    };
+    const picking = (heading, held) => tile(heading).$$click({ target: tile(heading), currentTarget: tile(heading), ...held });
+
+    const zoom = face.root.querySelector(".outline .zoom");
+    zoom.value = "12";
+    zoom.dispatchEvent(new window.Event("input"));
+    expect(items().getAttribute("style")).toContain("12rem");
+    zoom.dispatchEvent(new window.Event("change"));
+    await until(async () => (await held.buffer()).data.desk.zoom === 12, "the zoom kept on the buffer");
+    items().scrollLeft = 100;
+    items().scrollTop = 60;
+    const wheel = Object.assign(new window.Event("wheel", { cancelable: true }), { ctrlKey: true, metaKey: false, deltaY: 400, clientX: 50, clientY: 30 });
+    items().dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(items().getAttribute("style")).toContain("5rem");
+    expect([items().scrollLeft, items().scrollTop]).toEqual([(150 * 5) / 12 - 50, (90 * 5) / 12 - 30]);
+    zoom.dispatchEvent(new window.Event("dblclick"));
+    await until(async () => (await held.buffer()).data.desk.zoom === 8.5, "the zoom reset");
+
+    picking("Q3", {});
+    picking("Detail", { shiftKey: true });
+    expect(face.text(".outline .thumb.selected .card .heading")).toEqual(["Q3", "Revenue", "Detail"]);
+    picking("Revenue", { metaKey: true });
+    picking("Detail", { metaKey: true });
+    picking("Costs", { metaKey: true });
+    expect(face.text(".outline .thumb.selected .card .heading")).toEqual(["Q3", "Costs"]);
+
+    stubbed();
+    dragged(tile("Costs"), "dragstart");
+    expect(tile("Costs").getAttribute("data-count")).toBe("2");
+    dragged(tile("Detail"), "dragover", { clientX: 50, clientY: 45 });
+    dragged(items(), "drop");
+    expect(lanes()).toEqual([["Revenue", "Detail", "Q3", "Costs"]]);
+    expect(face.text(".outline .thumb.selected .card .heading")).toEqual(["Q3", "Costs"]);
+    expect(face.text(".outline .thumb[aria-current=true] .card .heading")).toEqual(["Q3"]);
+
+    press(tile("Q3"), { code: "Escape", key: "Escape" });
+    expect(face.text(".outline .thumb.selected")).toEqual([]);
+    stubbed();
+    dragged(tile("Costs"), "dragstart");
+    dragged(tile("Revenue"), "dragover", { clientX: 10, clientY: 30 });
+    dragged(items(), "drop", { altKey: true });
+    expect(lanes()).toEqual([["Costs"], ["Revenue", "Detail", "Q3", "Costs"]]);
+
+    press(tile("Q3"), { code: "ArrowRight", key: "ArrowRight", altKey: true });
+    expect(lanes()).toEqual([["Costs"], ["Revenue", "Detail", "Costs"], ["Q3"]]);
+    press(tile("Q3"), { code: "ArrowLeft", key: "ArrowLeft" });
+    expect(face.text(".outline .thumb[aria-current=true] .card .heading")).toEqual(["Revenue"]);
+    press(tile("Costs"), { code: "Backspace", key: "Backspace" });
+    expect(lanes()).toEqual([["Revenue", "Detail", "Costs"], ["Q3"]]);
+
+    await until(async () => (await held.buffer()).data.draft !== null, "the grid's edits as his draft");
+    expect((await held.buffer()).data.draft).toBe("## Revenue\n\nUp 12%.\n\n--\n\n### Detail\n\n--\n\n## Costs\n\n---\n\n# Q3\n");
+    await held.key(`/revert --buffer=${(await held.buffer()).id}`);
+    click(face.root.querySelector(".outline [aria-label='outline as grid']"));
+    await face.sync();
+    await until(() => face.text(".outline .item").join() === "1.1Q3,2.1Revenue,2.2Detail,3.1Costs", "the disk back in the list");
   });
 
   it("an outline click followed at once by a phase key keeps the slide; the phase lays its panes; an unchanged buffer reads nothing", async () => {
@@ -347,6 +473,10 @@ describe("the anima face — Deck.jsx bundled by paladin's dom.solid compiler, m
     click(face.root.querySelector(".gear"));
     click(face.root.querySelector(".settings .opt"));
     await until(async () => (await held.buffer()).data.settings.numbers === false, "the setting kept on the buffer");
+    expect(face.root.querySelector(".source .cm-content").classList.contains("cm-lineWrapping")).toBe(true);
+    click(face.root.querySelectorAll(".settings .opt")[2]);
+    await until(async () => (await held.buffer()).data.settings.wrap === false, "the wrap kept on the buffer");
+    await until(() => !face.root.querySelector(".source .cm-content").classList.contains("cm-lineWrapping"), "the source scrolls sideways");
     press(face.element(), { code: "Escape", key: "Escape" });
     expect(face.root.querySelector(".settings")).toBe(null);
     await face.sync();

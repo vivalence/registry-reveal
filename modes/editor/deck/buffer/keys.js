@@ -19,6 +19,22 @@ export const MODS = {
 export const act = (event, apple) =>
   KEYS.find(([applies]) => applies(event, MODS[apple ? "apple" : "other"]))[1];
 
+export const bare = (event) => !event.altKey && !event.metaKey && !event.ctrlKey;
+
+export const GRID = [
+  [(event) => alone(event) && event.code.startsWith("Arrow"), "nudge"],
+  [(event) => bare(event) && event.shiftKey && event.code.startsWith("Arrow"), "extend"],
+  [(event) => bare(event) && event.code.startsWith("Arrow"), "step"],
+  [(event, mod) => mod(event) && !event.altKey && event.code === "KeyA", "all"],
+  [(event) => bare(event) && ["Delete", "Backspace"].includes(event.key), "remove"],
+  [(event) => bare(event) && event.key === "Escape", "clear"],
+  [(event) => bare(event) && event.key === "Enter", "open"],
+  [() => true, null],
+];
+
+export const grid = (event, apple) =>
+  GRID.find(([applies]) => applies(event, MODS[apple ? "apple" : "other"]))[1];
+
 export const HINTS = {
   apple: {
     save: "⌘S",

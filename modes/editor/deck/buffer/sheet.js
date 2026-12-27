@@ -28,7 +28,9 @@ import {
   syntaxHighlighting,
 } from "npm:@codemirror/language@6.13.1";
 import { tags } from "npm:@lezer/highlight@1.2.5";
-import { GFM, parser } from "npm:@lezer/markdown@1.8.1";
+import { GFM, parseCode, parser } from "npm:@lezer/markdown@1.8.1";
+import { parser as javascript } from "npm:@lezer/javascript@1.5.6";
+import { parser as json } from "npm:@lezer/json@1.0.3";
 import { Vim, vim } from "npm:@replit/codemirror-vim@6.4.0";
 import { mime } from "@vivalence/typology";
 
@@ -45,6 +47,16 @@ export const STYLE = HighlightStyle.define([
   { tag: tags.monospace, color: "var(--signal-positive)" },
   { tag: tags.quote, color: "var(--text-muted)", fontStyle: "italic" },
   { tag: [tags.comment, tags.meta], color: "var(--text-muted)" },
+  { tag: tags.keyword, color: "var(--signal-primary)" },
+  { tag: [tags.string, tags.special(tags.string), tags.regexp], color: "var(--signal-positive)" },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--signal-caution)" },
+  {
+    tag: [tags.definition(tags.variableName), tags.function(tags.variableName)],
+    color: "var(--text-strong)",
+  },
+  { tag: [tags.typeName, tags.className, tags.namespace], color: "var(--signal-caution)" },
+  { tag: [tags.operator, tags.punctuation, tags.bracket], color: "var(--text-light)" },
+  { tag: [tags.invalid], color: "var(--signal-negative)" },
 ]);
 
 export const THEME = EditorView.theme({
@@ -77,14 +89,28 @@ export const THEME = EditorView.theme({
   ".cm-panels input": { font: "inherit", color: "inherit", background: "none", outline: "none" },
 });
 
+export const FENCES = new Map([
+  ["js", javascript],
+  ["json", json],
+]);
+
 export const GRAMMARS = {
-  [mime.markdown]: [new Language(defineLanguageFacet(), parser.configure(GFM), [], "markdown")],
+  [mime.markdown]: [
+    new Language(
+      defineLanguageFacet(),
+      parser.configure([GFM, parseCode({ codeParser: (info) => FENCES.get(info) })]),
+      [],
+      "markdown",
+    ),
+  ],
   [mime.html]: [],
 };
 
 export const grammar = new Compartment();
 
 export const numbered = new Compartment();
+
+export const wrapped = new Compartment();
 
 export const COMMENT = { commentTokens: { block: { open: "<!--", close: "-->" } } };
 
@@ -134,6 +160,9 @@ export const rewritten = (view, text) => {
 export const counted = (view, on) =>
   view.dispatch({ effects: numbered.reconfigure(on ? lineNumbers() : []) });
 
+export const fitted = (view, on) =>
+  view.dispatch({ effects: wrapped.reconfigure(on ? EditorView.lineWrapping : []) });
+
 export const banged = (params) => params.argString !== undefined && params.argString.trim() === "!";
 
 export const EX = [
@@ -169,7 +198,7 @@ export const mounted = (parent, held) => {
         grammar.of([]),
         EditorState.languageData.of(() => [COMMENT]),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        EditorView.lineWrapping,
+        wrapped.of(EditorView.lineWrapping),
         THEME,
         SLIDE,
         EditorView.updateListener.of((update) => {

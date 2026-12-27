@@ -79,7 +79,10 @@ export const DeskLayout = v.object({
   edge: v.enum(EDGES).default("bottom").desc("The side of the slides their text lies on."),
   theme: v.boolean().default(true).desc("The theme the slides wear, and its edits."),
   overlay: v.boolean().default(false).desc("The outline over the folders, alone in the rail."),
-  rail: v.number({ minimum: 10, maximum: 30 }).default(16).desc("The rail's width, in rem."),
+  grid: v.boolean().default(false).desc("The outline as columns of slides, dragged in two axes."),
+  zoom: v.number({ minimum: 5, maximum: 60 }).default(8.5).desc("A grid column's width, in rem."),
+  hidden: v.boolean().default(false).desc("The outline with its hidden slides, dimmed."),
+  rail: v.number({ minimum: 10, maximum: 80 }).default(16).desc("The rail's width, in rem."),
   aside: v.number({ minimum: 15, maximum: 32.5 }).default(18.75).desc("The theme's width, in rem."),
   split: Share.default(0.5).desc("The source's share beside the slides.").example(0.4),
   stage: v
@@ -119,6 +122,7 @@ export const Look = v.object({
 export const Settings = v.object({
   numbers: v.boolean().default(true).desc("Line numbers beside the text."),
   autosave: v.boolean().default(false).desc("A draft is saved once the desk is quiet."),
+  wrap: v.boolean().default(true).desc("A long line breaks to fit; off, the source scrolls sideways."),
 });
 
 export const Deck = v.object({

@@ -97,6 +97,13 @@ One slide: an attribute comment anywhere in it.
 <!-- .slide: class="center" data-background-color="#1d3b53" -->
 ```
 
+A hidden slide: the same comment. A step passes over it. It keeps its number, and the editor
+still shows it. The outline lists it, dimmed, while its `show hidden slides` button is on.
+
+```md
+<!-- .slide: data-visibility="hidden" -->
+```
+
 A float or a column: html inside the markdown.
 
 ```md
@@ -128,3 +135,4 @@ deno test -A --no-check --no-lock --config deno.jsonc ~/.viva/registry/reveal/te
 
 `slides` is the fold, `deck` the desk's routes and repl, `tools` the thread's hands, `face` the
 surface bundled and mounted on linkedom, `boot` the mode on a booted runtime.
+`sheet` is the grammar of the vim sheet: a `js` or a `json` fence wears its own language.

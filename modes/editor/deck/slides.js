@@ -49,6 +49,11 @@ export const RANGES = {
 
 export const ranges = (type, text) => [...RANGES[type](text)];
 
+export const HIDDEN = {
+  [mime.markdown]: /<!--\s*\.slide:[^>]*\bdata-visibility="hidden"[^>]*-->/,
+  [mime.html]: /^\s*<section\b[^>]*\bdata-visibility="hidden"/,
+};
+
 export const spliced = (text, slide, source) =>
   `${text.slice(0, slide.from)}${source}${text.slice(slide.to)}`;
 
@@ -97,6 +102,7 @@ export const outline = (type, text) =>
     return {
       ...slide,
       title: said.length === 0 ? "(blank)" : said[0].slice(0, 72),
+      hidden: HIDDEN[type].test(text.slice(slide.from, slide.to)),
       line: second.replace(/^([-*+]|\d+\.)\s+/, "").replaceAll(/[*_`]/g, "").slice(0, 96),
       level: heading === null
         ? 0
@@ -120,6 +126,27 @@ export const regrouped = (order, from, onto) => {
   const moved = group.map((held, index) => ({
     ...held,
     sub: index === 0 ? onto.sub && at > 0 : held.sub || onto.sub,
+  }));
+  const next = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+  return next.map((held, index) => ({ ...held, sub: index > 0 && held.sub }));
+};
+
+export const pruned = (order, gone) => {
+  const kept = order.filter((held) => !gone.some((pick) => same(pick, held)));
+  return kept.map((held, index) => ({
+    ...held,
+    sub: index > 0 && held.sub && kept[index - 1].h === held.h,
+  }));
+};
+
+export const gathered = (order, picked, onto, copied) => {
+  const taken = order.filter((held) => picked.some((pick) => same(pick, held)));
+  if (!copied && taken.some((held) => same(held, onto))) return order;
+  const rest = copied ? order : pruned(order, taken);
+  const at = rest.findIndex((held) => same(held, onto)) + (onto.after ? 1 : 0);
+  const moved = taken.map((held, index) => ({
+    ...held,
+    sub: index === 0 ? onto.sub && at > 0 : onto.sub || taken[index - 1].h === held.h,
   }));
   const next = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
   return next.map((held, index) => ({ ...held, sub: index > 0 && held.sub }));

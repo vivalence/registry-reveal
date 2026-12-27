@@ -162,7 +162,7 @@ describe("the desk — a deck is a file on the buffer, linked where it lies", OP
     const looked = await held.route("/deck/look", { buffer: held.id, theme: "night", look: { accent: "#e7ad52", headingFace: "Poppins" } });
     expect(looked.data.looks).toEqual({ night: { accent: "#e7ad52", headingFace: "Poppins" } });
     expect((await held.route("/deck/look", { buffer: held.id, theme: "night", look: {} })).data.looks).toEqual({});
-    expect((await held.route("/deck/tune", { buffer: held.id, settings: { numbers: false, autosave: true } })).data.settings).toEqual({ numbers: false, autosave: true });
+    expect((await held.route("/deck/tune", { buffer: held.id, settings: { numbers: false, autosave: true, wrap: false } })).data.settings).toEqual({ numbers: false, autosave: true, wrap: false });
   });
 
   it("/deck/move takes a deck into a folder on disk and the desk follows it, draft and all; a folder moves with the decks in it", async () => {

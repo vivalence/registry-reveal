@@ -61,7 +61,7 @@ export const world = async (files = {}) => {
     })
     .graft(mode.tools);
   const tool = (nature, input) =>
-    scenario.scoped(() => steer.dispatch.invoke(armed, nature, steer.strategy.guarded)(input));
+    scenario.scoped(() => steer.dispatch.invoke(armed, nature, steer.strategy.request)(input));
   const attempt = (nature, input) =>
     tool(nature, input).then((answer) => ({ answer }), (error) => ({ error: error.message }));
 
@@ -69,7 +69,7 @@ export const world = async (files = {}) => {
   const route = (path, input) => desk.call(path, input);
   const refused = (path, input) =>
     route(path, input).then((answer) => ({ answer }), (error) => ({ error: error.message }));
-  const key = (line) => desk.call("/repl", new ReplSignal(line));
+  const key = (line) => desk.call(new ReplSignal(line).rebase("/repl"));
 
   const minted = await scenario.scoped(async () => {
     const held = await mode.buffer({ thread });

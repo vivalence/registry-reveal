@@ -4,21 +4,24 @@ import {
   createSignal,
   For,
   from,
+  Index,
   on,
   onCleanup,
   onMount,
   Show,
 } from "solid-js";
 import { render } from "solid-js/web";
+import { steer } from "@vivalence/typology";
 import { EditorSelection } from "npm:@codemirror/state@6.7.6";
 import { EditorView } from "npm:@codemirror/view@6.43.15";
 import styles from "./desk.css";
 import { inlined, worn } from "./fonts.js";
-import { act, hint, leader } from "./keys.js";
+import { act, grid, hint, leader } from "./keys.js";
 import * as looks from "./looks.js";
 import {
   armed,
   counted,
+  fitted,
   grammar,
   GRAMMARS,
   mounted,
@@ -45,9 +48,11 @@ import {
   addressed,
   columned,
   framed,
+  gathered,
   grouped,
   located,
   outline,
+  pruned,
   reached,
   regrouped,
   reordered,
@@ -90,6 +95,9 @@ export const Deck = (props) => {
   const [over, setOver] = createSignal(null);
   const [lifting, setLifting] = createSignal(null);
   const [landing, setLanding] = createSignal(null);
+  const [moving, setMoving] = createSignal([]);
+  const [selected, setSelected] = createSignal([]);
+  const [shots, setShots] = createSignal([]);
   let root;
   let body;
   let rail;
@@ -98,6 +106,7 @@ export const Deck = (props) => {
   let stripbox;
   let stagebox;
   let dots;
+  let slidebox;
   let frame;
   let filterInput;
   let whole;
@@ -109,6 +118,7 @@ export const Deck = (props) => {
   let rendering = null;
   let dressing = null;
   let looking = null;
+  let zooming = null;
   let saving = null;
   let wearing = null;
   let stepped = 0;
@@ -124,11 +134,11 @@ export const Deck = (props) => {
   const call = (route, input) =>
     props.buffer.mode.call.deck[route]({ buffer: props.buffer.id, ...input });
   const key = (nature, flags) =>
-    props.buffer.mode.connection.call("/repl", {
-      nature,
-      body: [],
-      flags: { buffer: props.buffer.id, ...flags },
-    });
+    steer.dispatch.invoke(
+      props.buffer.mode.repl,
+      { nature, flags: { buffer: props.buffer.id, ...flags } },
+      steer.strategy.echo,
+    )();
   const merged = (answer) => props.terminal.client.runtime.entities.buffer.merge(answer);
   const said = (error) => setNotice(error.message);
   const enqueue = (task) => {
@@ -189,7 +199,10 @@ export const Deck = (props) => {
     const end = named.lastIndexOf("/") + 1;
     return { folder: named.slice(0, end), name: named.slice(end) };
   };
-  const coming = () => outlined()[outlined().findIndex((slide) => same(slide, at())) + 1];
+  const coming = () =>
+    outlined()
+      .slice(outlined().findIndex((slide) => same(slide, at())) + 1)
+      .find((slide) => !slide.hidden);
   const progress = () => (noted().total > 1 ? noted().past / (noted().total - 1) : 0);
   const current = () => {
     const doc = whole.state.doc.toString();
@@ -236,7 +249,7 @@ export const Deck = (props) => {
   const go = (slide) => {
     if (same(slide, at())) return;
     faced(slide);
-    tell("slide", slide.h, slide.v);
+    post({ deck: "show", slide: { h: slide.h, v: slide.v } });
     carried();
     remembered(slide);
   };
@@ -261,7 +274,7 @@ export const Deck = (props) => {
     const slide = located(file().mime, whole.state.doc.toString(), selection.head);
     if (same(slide, at())) return;
     faced(slide);
-    tell("slide", slide.h, slide.v);
+    post({ deck: "show", slide: { h: slide.h, v: slide.v } });
     remembered({ h: slide.h, v: slide.v });
   };
 
@@ -462,7 +475,8 @@ export const Deck = (props) => {
   const HAULS = {
     rail: (event) => {
       const box = body.getBoundingClientRect();
-      return { rail: Math.round(between(10, 30, (event.clientX - box.left) / rem()) * 4) / 4 };
+      const widest = Math.min(80, box.width / rem() - 15);
+      return { rail: Math.round(between(10, widest, (event.clientX - box.left) / rem()) * 4) / 4 };
     },
     split: (event) => {
       const box = body.getBoundingClientRect();
@@ -565,6 +579,70 @@ export const Deck = (props) => {
     }
   };
 
+  const aimed = (event, slide, column) => {
+    if (moving().length === 0 || moving().some((pick) => same(pick, slide))) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = event.altKey ? "copy" : "move";
+    const box = event.currentTarget.getBoundingClientRect();
+    const across = (event.clientX - box.left) / box.width;
+    const down = (event.clientY - box.top) / box.height > 0.5;
+    const target = across < 0.25
+      ? { h: column[0].h, v: column[0].v, after: false, sub: false }
+      : across > 0.75
+      ? { h: column.at(-1).h, v: column.at(-1).v, after: true, sub: false }
+      : { h: slide.h, v: slide.v, after: down, sub: slide.v > 0 || down };
+    const held = landing();
+    if (
+      held === null || !same(held, target) || held.after !== target.after ||
+      held.sub !== target.sub
+    ) {
+      setLanding(target);
+    }
+  };
+
+  const trailed = (event, column) => {
+    if (event.target !== event.currentTarget || moving().length === 0) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = event.altKey ? "copy" : "move";
+    setLanding({ h: column.at(-1).h, v: column.at(-1).v, after: true, sub: true });
+  };
+
+  const drifted = (event) => {
+    event.preventDefault();
+    const box = event.currentTarget.getBoundingClientRect();
+    const edge = 2 * rem();
+    event.currentTarget.scrollLeft += event.clientX < box.left + edge
+      ? -12
+      : event.clientX > box.right - edge
+      ? 12
+      : 0;
+    event.currentTarget.scrollTop += event.clientY < box.top + edge
+      ? -12
+      : event.clientY > box.bottom - edge
+      ? 12
+      : 0;
+    if (!desk().grid || event.target !== event.currentTarget || moving().length === 0) return;
+    const last = spans().at(-1).at(-1);
+    setLanding({ h: last.h, v: last.v, after: true, sub: false });
+  };
+
+  const placed = (before, after, stay) => {
+    if (after === before) return;
+    const kept = after.some((held) => same(held, stay))
+      ? stay
+      : after[Math.min(before.findIndex((held) => same(held, stay)), after.length - 1)];
+    const slide = addressed(after, kept);
+    rewritten(whole, reordered(file().mime, whole.state.doc.toString(), after));
+    faced(slide);
+    post({ deck: "show", slide: { h: slide.h, v: slide.v } });
+    remembered(slide);
+    setSelected(
+      selected()
+        .filter((pick) => after.some((held) => same(held, pick)))
+        .map((pick) => addressed(after, pick)),
+    );
+  };
+
   const landed = (event) => {
     event.preventDefault();
     const from = lifting();
@@ -573,13 +651,167 @@ export const Deck = (props) => {
     setLanding(null);
     if (from === null || onto === null || file() === undefined) return;
     const before = columned(outlined());
-    const after = regrouped(before, from, onto);
-    if (after === before) return;
-    const slide = addressed(after, at());
-    rewritten(whole, reordered(file().mime, whole.state.doc.toString(), after));
-    faced(slide);
-    tell("slide", slide.h, slide.v);
-    remembered(slide);
+    placed(before, regrouped(before, from, onto), at());
+  };
+
+  const hoisted = (event, slide) => {
+    const picks = selected().length > 1 && selected().some((pick) => same(pick, slide))
+      ? selected()
+      : slide.v === 0
+      ? spans()[slide.h]
+      : [slide];
+    event.dataTransfer.setData("text/plain", address(slide));
+    event.dataTransfer.effectAllowed = "copyMove";
+    setLifting({ h: slide.h, v: slide.v });
+    setMoving(picks.map((pick) => ({ h: pick.h, v: pick.v })));
+  };
+
+  const settled = (event) => {
+    event.preventDefault();
+    const picks = moving();
+    const onto = landing();
+    setLifting(null);
+    setLanding(null);
+    setMoving([]);
+    if (picks.length === 0 || onto === null || file() === undefined) return;
+    const before = columned(outlined());
+    placed(before, gathered(before, picks, onto, event.altKey), at());
+  };
+
+  const grounded = () => {
+    setLifting(null);
+    setLanding(null);
+    setMoving([]);
+  };
+
+  const chose = (event, slide) => {
+    const base = selected().length === 0 ? [at()] : selected();
+    if (apple ? event.metaKey : event.ctrlKey) {
+      setSelected(
+        base.some((pick) => same(pick, slide))
+          ? base.filter((pick) => !same(pick, slide))
+          : [...base, { h: slide.h, v: slide.v }],
+      );
+    } else if (event.shiftKey) {
+      const order = columned(outlined());
+      const from = order.findIndex((held) => same(held, at()));
+      const to = order.findIndex((held) => same(held, slide));
+      setSelected(
+        order
+          .slice(Math.min(from, to), Math.max(from, to) + 1)
+          .map((held) => ({ h: held.h, v: held.v })),
+      );
+    } else {
+      setSelected([]);
+      go(slide);
+    }
+  };
+
+  const beside = (slide, h) =>
+    spans()[h] === undefined ? undefined : spans()[h][Math.min(slide.v, spans()[h].length - 1)];
+
+  const neighbour = (slide, code) =>
+    ({
+      ArrowUp: spans()[slide.h][slide.v - 1],
+      ArrowDown: spans()[slide.h][slide.v + 1],
+      ArrowLeft: beside(slide, slide.h - 1),
+      ArrowRight: beside(slide, slide.h + 1),
+    })[code];
+
+  const nudged = (slide, code) => {
+    const column = spans()[slide.h];
+    const before = spans()[slide.h - 1];
+    const beyond = spans()[slide.h + 1];
+    const head = slide.v === 0;
+    const others = column.filter((held) => !same(held, slide));
+    const onto = (held, after, sub) => ({ h: held.h, v: held.v, after, sub });
+    return {
+      ArrowUp: head || slide.v === 1 ? null : onto(column[slide.v - 1], false, true),
+      ArrowDown: head || slide.v === column.length - 1
+        ? null
+        : onto(column[slide.v + 1], true, true),
+      ArrowLeft: head
+        ? before === undefined ? null : onto(before[0], false, false)
+        : before === undefined
+        ? onto(others[0], false, false)
+        : onto(before.at(-1), true, true),
+      ArrowRight: head
+        ? beyond === undefined ? null : onto(beyond.at(-1), true, false)
+        : beyond === undefined
+        ? onto(others.at(-1), true, false)
+        : onto(beyond.at(-1), true, true),
+    }[code];
+  };
+
+  const focused = () =>
+    queueMicrotask(() => {
+      const tile = slidebox.querySelector('.thumb[aria-current="true"]');
+      if (tile !== null) tile.focus();
+    });
+
+  const GRIDDED = {
+    step: (slide, event) => {
+      const next = neighbour(slide, event.code);
+      if (next === undefined) return;
+      setSelected([]);
+      go(next);
+      focused();
+    },
+    extend: (slide, event) => {
+      const next = neighbour(slide, event.code);
+      if (next === undefined) return;
+      const base = selected().length === 0 ? [{ h: slide.h, v: slide.v }] : selected();
+      setSelected(
+        base.some((pick) => same(pick, next)) ? base : [...base, { h: next.h, v: next.v }],
+      );
+      go(next);
+      focused();
+    },
+    nudge: (slide, event) => {
+      const onto = nudged(slide, event.code);
+      if (onto === null) return;
+      const before = columned(outlined());
+      const picks = slide.v === 0 ? spans()[slide.h] : [slide];
+      placed(before, gathered(before, picks, onto, false), slide);
+      focused();
+    },
+    all: () => setSelected(outlined().map((held) => ({ h: held.h, v: held.v }))),
+    remove: (slide) => {
+      const before = columned(outlined());
+      const after = pruned(before, selected().length === 0 ? [slide] : selected());
+      if (after.length === 0) return;
+      placed(before, after, slide);
+      setSelected([]);
+      focused();
+    },
+    clear: () => setSelected([]),
+    open: (slide) => turned({ h: slide.h, v: slide.v }),
+  };
+
+  const steered = (event, slide) => {
+    const named = grid(event, apple);
+    if (named === null || (named === "clear" && selected().length === 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    GRIDDED[named](slide, event);
+  };
+
+  const zoomed = (event) => {
+    if (!desk().grid || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    const items = event.currentTarget;
+    const box = items.getBoundingClientRect();
+    const x = event.clientX - box.left;
+    const y = event.clientY - box.top;
+    const left = items.scrollLeft;
+    const top = items.scrollTop;
+    const zoom = between(5, 60, desk().zoom * Math.exp(-event.deltaY / 200));
+    const scale = zoom / desk().zoom;
+    setDesked({ ...desk(), zoom });
+    items.scrollLeft = (left + x) * scale - x;
+    items.scrollTop = (top + y) * scale - y;
+    clearTimeout(zooming);
+    zooming = setTimeout(() => lay(desk()), 300);
   };
 
   const lifts = (slide) => {
@@ -645,7 +877,9 @@ export const Deck = (props) => {
     "reveal/slidechanged": (state) => {
       const slide = { h: state.indexh, v: state.indexv };
       if (file() === undefined || same(slide, at())) return;
-      if (writing() && performance.now() - stepped > 600) return tell("slide", at().h, at().v);
+      if (writing() && performance.now() - stepped > 600) {
+        return post({ deck: "show", slide: at() });
+      }
       faced(slide);
       carried();
       remembered(slide);
@@ -660,6 +894,13 @@ export const Deck = (props) => {
       if (named !== null) enqueue(ACTS[named]);
     },
     "deck/noted": (state) => setNoted(state),
+    "deck/shots": (state) => setShots(state.slides),
+    "deck/shot": (state) =>
+      setShots(
+        shots().map((column, h) =>
+          h === state.h ? column.map((src, v) => (v === state.v ? state.src : src)) : column
+        ),
+      ),
   };
 
   const heard = (event) => {
@@ -792,7 +1033,7 @@ export const Deck = (props) => {
         if (sent !== null && same(slide, sent)) return;
         if (writing()) return;
         faced(slide);
-        tell("slide", slide.h, slide.v);
+        post({ deck: "show", slide: { h: slide.h, v: slide.v } });
         carried();
       },
       { defer: true },
@@ -815,6 +1056,15 @@ export const Deck = (props) => {
       () => deck().settings.numbers,
       (numbers) => {
         for (const held of [whole, strip]) counted(held, numbers);
+      },
+    ),
+  );
+
+  createEffect(
+    on(
+      () => deck().settings.wrap,
+      (wrap) => {
+        for (const held of [whole, strip]) fitted(held, wrap);
       },
     ),
   );
@@ -873,6 +1123,7 @@ export const Deck = (props) => {
     stagebox.removeEventListener("fullscreenchange", full);
     measured.disconnect();
     for (const timer of [typing, turning, rendering, dressing, looking, saving]) clearTimeout(timer);
+    clearTimeout(zooming);
     whole.destroy();
     strip.destroy();
   });
@@ -1174,41 +1425,148 @@ export const Deck = (props) => {
             data-on={String(!narrow() || desk().tab === "outline")}>
             <div class="label">
               <span class="kit-label">outline</span>
-              <button
-                class="tb small"
-                aria-label="outline over folders"
-                title="outline over folders"
-                aria-pressed={String(desk().overlay)}
-                onClick={() => lay({ ...desk(), overlay: !desk().overlay })}>
-                <Icon d="M5 4h14M12 20V9M7 14l5-5 5 5" />
-              </button>
+              <span class="named">
+                <Show when={desk().grid}>
+                  <input
+                    class="zoom"
+                    type="range"
+                    min="5"
+                    max="60"
+                    step="0.25"
+                    aria-label="zoom"
+                    title={`zoom (${apple ? "⌘" : "Ctrl"} scroll · double click resets)`}
+                    value={desk().zoom}
+                    on:input={(event) =>
+                      setDesked({ ...desk(), zoom: Number(event.currentTarget.value) })}
+                    on:change={() => lay(desk())}
+                    on:dblclick={() => lay({ ...desk(), zoom: 8.5 })}
+                  />
+                </Show>
+                <button
+                  class="tb small"
+                  aria-label="show hidden slides"
+                  title="show hidden slides"
+                  aria-pressed={String(desk().hidden)}
+                  onClick={() => lay({ ...desk(), hidden: !desk().hidden })}>
+                  <Icon
+                    d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z"
+                  />
+                </button>
+                <button
+                  class="tb small"
+                  aria-label="outline over folders"
+                  title="outline over folders"
+                  aria-pressed={String(desk().overlay)}
+                  onClick={() => lay({ ...desk(), overlay: !desk().overlay })}>
+                  <Icon d="M5 4h14M12 20V9M7 14l5-5 5 5" />
+                </button>
+                <button
+                  class="tb small"
+                  aria-label="outline as grid"
+                  title="outline as grid"
+                  aria-pressed={String(desk().grid)}
+                  onClick={() => lay({ ...desk(), grid: !desk().grid })}>
+                  <Icon d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+                </button>
+              </span>
             </div>
-            <div class="items" on:dragover={(event) => event.preventDefault()} on:drop={landed}>
-              <For each={outlined()}>
-                {(slide, position) => (
-                  <button
-                    class="item slide"
-                    draggable="true"
-                    aria-current={String(same(slide, at()))}
-                    classList={{ under: slide.v > 0, held: lifts(slide) }}
-                    data-lands={lands(slide) === null
-                      ? undefined
-                      : lands(slide).after
-                      ? "after"
-                      : "before"}
-                    data-sub={lands(slide) === null ? undefined : String(lands(slide).sub)}
-                    on:dragstart={(event) => raised(event, slide)}
-                    on:dragover={(event) => hovered(event, slide, position())}
-                    on:dragend={() => {
-                      setLifting(null);
-                      setLanding(null);
-                    }}
-                    onClick={() => turned({ h: slide.h, v: slide.v })}>
-                    <span class="number">{address(slide)}</span>
-                    <span class="named">{slide.title}</span>
-                  </button>
-                )}
-              </For>
+            <div
+              ref={slidebox}
+              class="items"
+              classList={{ gridded: desk().grid, unhidden: desk().hidden }}
+              style={{ "--lane": `${desk().zoom}rem` }}
+              on:dragover={drifted}
+              on:wheel={zoomed}
+              on:drop={(event) => (desk().grid ? settled(event) : landed(event))}>
+              <Show
+                when={desk().grid}
+                fallback={
+                  <For each={outlined()}>
+                    {(slide, position) => (
+                      <button
+                        class="item slide"
+                        draggable="true"
+                        aria-current={String(same(slide, at()))}
+                        classList={{
+                          under: slide.v > 0,
+                          held: lifts(slide),
+                          skipped: slide.hidden,
+                        }}
+                        data-lands={lands(slide) === null
+                          ? undefined
+                          : lands(slide).after
+                          ? "after"
+                          : "before"}
+                        data-sub={lands(slide) === null ? undefined : String(lands(slide).sub)}
+                        on:dragstart={(event) => raised(event, slide)}
+                        on:dragover={(event) => hovered(event, slide, position())}
+                        on:dragend={() => {
+                          setLifting(null);
+                          setLanding(null);
+                        }}
+                        onClick={() => turned({ h: slide.h, v: slide.v })}>
+                        <span class="number">{address(slide)}</span>
+                        <span class="named">{slide.title}</span>
+                      </button>
+                    )}
+                  </For>
+                }>
+                <Index each={spans()}>
+                  {(column, h) => (
+                    <div class="lane" on:dragover={(event) => trailed(event, column())}>
+                      <Index each={column()}>
+                        {(slide, v) => (
+                          <button
+                            class="thumb"
+                            draggable="true"
+                            aria-current={String(same(slide(), at()))}
+                            classList={{
+                              held: moving().some((pick) => same(pick, slide())),
+                              selected: selected().some((pick) => same(pick, slide())),
+                              skipped: slide().hidden,
+                            }}
+                            data-count={moving().length > 1 && lifting() !== null &&
+                                same(lifting(), slide())
+                              ? String(moving().length)
+                              : undefined}
+                            data-lands={lands(slide()) === null
+                              ? undefined
+                              : lands(slide()).after
+                              ? "after"
+                              : "before"}
+                            data-sub={lands(slide()) === null
+                              ? undefined
+                              : String(lands(slide()).sub)}
+                            on:dragstart={(event) => hoisted(event, slide())}
+                            on:dragover={(event) => aimed(event, slide(), column())}
+                            on:dragend={grounded}
+                            on:keydown={(event) => steered(event, slide())}
+                            on:dblclick={() => turned({ h: slide().h, v: slide().v })}
+                            onClick={(event) => chose(event, slide())}>
+                            <span class="number">{address(slide())}</span>
+                            <Show
+                              when={shots()[h] !== undefined && typeof shots()[h][v] === "string"}
+                              fallback={
+                                <Card
+                                  title={slide().title}
+                                  line={slide().line}
+                                  level={slide().level}
+                                />
+                              }>
+                              <img
+                                class="still"
+                                src={shots()[h][v]}
+                                alt={`slide ${address(slide())}`}
+                                draggable="false"
+                              />
+                            </Show>
+                          </button>
+                        )}
+                      </Index>
+                    </div>
+                  )}
+                </Index>
+              </Show>
             </div>
           </section>
         </nav>
@@ -1567,6 +1925,13 @@ export const Deck = (props) => {
             aria-pressed={String(deck().settings.autosave)}
             onClick={() => tune({ ...deck().settings, autosave: !deck().settings.autosave })}>
             <span>autosave</span>
+            <span class="sw" aria-hidden="true" />
+          </button>
+          <button
+            class="opt"
+            aria-pressed={String(deck().settings.wrap)}
+            onClick={() => tune({ ...deck().settings, wrap: !deck().settings.wrap })}>
+            <span>wrap lines</span>
             <span class="sw" aria-hidden="true" />
           </button>
         </section>

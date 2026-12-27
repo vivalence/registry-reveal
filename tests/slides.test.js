@@ -31,6 +31,13 @@ describe("slides — the fold of a deck's text into its slides, and its unfold",
     expect(numbered(mime.markdown, styled)).toEqual(["1.1 Styled", "2.1 Centered"]);
   });
 
+  it("a slide is hidden by its attribute, never by the same words in its text", () => {
+    const deck = "# One\n\n---\n\n<!-- .slide: data-visibility=\"hidden\" -->\n\n## Two\n\n---\n\n## Three\n\n`data-visibility=\"hidden\"`\n";
+    expect(slides.outline(mime.markdown, deck).map((slide) => slide.hidden)).toEqual([false, true, false]);
+    const html = "<section><h1>One</h1></section>\n<section data-visibility=\"hidden\"><h2>Two</h2></section>\n";
+    expect(slides.outline(mime.html, html).map((slide) => slide.hidden)).toEqual([false, true]);
+  });
+
   it("a slide's card is its title, the line under it and its heading level; notes are no line", () => {
     const deck = "# Q3 review\n\nvivalence · october\n\n---\n\n## Revenue\n\n- **subscriptions** +18%\n\n---\n\n## Alone\n\nnotes: say it\n";
     const carded = slides.outline(mime.markdown, deck).map((slide) => [slide.title, slide.line, slide.level]);
@@ -55,6 +62,24 @@ describe("slides — the fold of a deck's text into its slides, and its unfold",
     expect(slides.addressed(out, { h: 1, v: 1 })).toEqual({ h: 3, v: 0 });
     expect(slides.reordered(mime.markdown, MD, out).endsWith("## Three\n\n---\n\n### Two under\n\nnotes: say it\n")).toBe(true);
     expect(slides.regrouped(order, { h: 1, v: 0 }, { h: 1, v: 1, after: true, sub: false })).toEqual(order);
+  });
+
+  it("a gathering moves any picked slides together, keeps their columns, copies on demand; a pruning promotes an orphaned vertical", () => {
+    const order = slides.columned(slides.ranges(mime.markdown, MD));
+    const drawn = (next) => numbered(mime.markdown, slides.reordered(mime.markdown, MD, next));
+    const two = [{ h: 0, v: 0 }, { h: 2, v: 0 }];
+    expect(drawn(slides.gathered(order, two, { h: 1, v: 1, after: true, sub: false }, false)))
+      .toEqual(["1.1 Two", "1.2 Two under", "2.1 One", "3.1 Three"]);
+    expect(drawn(slides.gathered(order, two, { h: 1, v: 0, after: true, sub: true }, false)))
+      .toEqual(["1.1 Two", "1.2 One", "1.3 Three", "1.4 Two under"]);
+    const column = [{ h: 1, v: 0 }, { h: 1, v: 1 }];
+    expect(drawn(slides.gathered(order, column, { h: 2, v: 0, after: true, sub: false }, false)))
+      .toEqual(["1.1 One", "2.1 Three", "3.1 Two", "3.2 Two under"]);
+    expect(drawn(slides.gathered(order, [{ h: 2, v: 0 }], { h: 0, v: 0, after: false, sub: false }, true)))
+      .toEqual(["1.1 Three", "2.1 One", "3.1 Two", "3.2 Two under", "4.1 Three"]);
+    expect(slides.gathered(order, two, { h: 0, v: 0, after: true, sub: false }, false)).toEqual(order);
+    expect(drawn(slides.pruned(order, [{ h: 1, v: 0 }]))).toEqual(["1.1 One", "2.1 Two under", "3.1 Three"]);
+    expect(drawn(slides.pruned(order, [{ h: 1, v: 1 }, { h: 2, v: 0 }]))).toEqual(["1.1 One", "2.1 Two"]);
   });
 
   it("an html deck reordered keeps each section's own text and nests a column of two", () => {
