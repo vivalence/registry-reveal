@@ -45,7 +45,7 @@ describe("the deck mode on a booted runtime — a recipe's entry, the real lifec
 
   it("the mode is seated with its six traits and its mountpoint is made at boot", async () => {
     const [mode] = world.query("select type, slug, traits from mode where slug = 'deck'");
-    expect([mode.type, JSON.parse(mode.traits)]).toEqual(["editor", ["SURFACED", "EXPOSED", "REPLING", "TOOLING", "PRIMER", "BOOTED"]]);
+    expect([mode.type, JSON.parse(mode.traits)]).toEqual(["editor", ["SURFACED", "EXPOSED", "REPLING", "TOOLING", "PROMPT", "BOOTED"]]);
     expect((await Deno.stat(seat)).isDirectory).toBe(true);
   });
 

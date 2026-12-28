@@ -4,7 +4,7 @@ import { Deck } from "./schematics.js";
 export { aperture } from "./aperture.js";
 export { tools } from "./tools.js";
 export { repl } from "./repl.js";
-export { primer } from "./primer.js";
+export { prompt } from "./prompt.js";
 export { boot } from "./boot.js";
 
 export const manifest = {
@@ -16,7 +16,7 @@ export const manifest = {
     "onto the buffer where it lies, typed with vim beside its slides, saved back to its file, " +
     "and presented from the same buffer in its own design.",
   version: "0.1.0",
-  traits: ["SURFACED", "EXPOSED", "REPLING", "TOOLING", "PRIMER", "BOOTED"],
+  traits: ["SURFACED", "EXPOSED", "REPLING", "TOOLING", "PROMPT", "BOOTED"],
 };
 
 export const statics = {
